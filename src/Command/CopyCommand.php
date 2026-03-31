@@ -8,7 +8,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Output\StreamOutput;
-use Doctrine\Dbal\Connection;
+use Doctrine\DBAL\Connection;
 
 class CopyCommand extends AbstractCommand
 {
@@ -51,11 +51,13 @@ class CopyCommand extends AbstractCommand
 		}
 	}
 
-	protected function dropConstraints($sm, $tables)
+	protected function dropConstraints($sm, array $tables)
 	{
-		foreach ($tables as $name => $mode) {
+		$this->constraints = [];
+
+		foreach ($tables as $key => $tableConfig) {
+			$name = is_array($tableConfig) ? $tableConfig['name'] : $key;
 			$this->validateTableExists($sm, $name);
-			$this->constraints = [];
 			$table = $sm->listTableDetails($name);
 
 			foreach ($table->getForeignKeys() as $fk) {
@@ -97,7 +99,7 @@ class CopyCommand extends AbstractCommand
 		if ($keyColumn) {
 			$sqlMax = 'SELECT MAX('.$this->tc->quoteIdentifier($keyColumn).') '.
 					  'FROM '.$this->tc->quoteIdentifier($table->getName());
-			$maxKey = $this->tc->fetchColumn($sqlMax);
+			$maxKey = $this->tc->fetchOne($sqlMax);
 
 			if (isset($maxKey)) {
 				$sqlParameters[] = $maxKey;
@@ -113,7 +115,7 @@ class CopyCommand extends AbstractCommand
 		if ($keyColumn && isset($maxKey)) {
 			$sqlCount .= ' WHERE '.$this->sc->quoteIdentifier($keyColumn).' > ?';
 		}
-		$totalRows = $this->sc->fetchColumn($sqlCount, $sqlParameters);
+		$totalRows = (int) $this->sc->fetchOne($sqlCount, $sqlParameters);
 		echo $totalRows.' rows ('.(($keyColumn) ? 'partial copy' : 'overwrite').")\n";
 
 		$stdout = new StreamOutput($this->output->getStream());
@@ -142,7 +144,9 @@ class CopyCommand extends AbstractCommand
 				$sql .= ' LIMIT '.$this->batch.' OFFSET '.($this->batch * $loopOffsetIndex++);
 			}
 
-			if (0 == sizeof($rows = $this->sc->fetchAll($sql, $sqlParameters))) {
+			$rows = $this->sc->fetchAllAssociative($sql, $sqlParameters);
+
+			if (0 == sizeof($rows)) {
 				// avoid div by zero in progress->advance
 				break;
 			}
@@ -159,7 +163,7 @@ class CopyCommand extends AbstractCommand
 					$maxKey = $row[$keyColumn];
 				}
 
-				$stmt->execute(array_values($row));
+				$stmt->executeStatement(array_values($row));
 				// $progress->advance(1);
 			}
 			$this->tc->commit();
@@ -179,17 +183,19 @@ class CopyCommand extends AbstractCommand
 		$this->batch = $input->getOption('batch') ?: self::BATCH_SIZE;
 
 		// make sure schemas exists
-		$sm = $this->sc->getSchemaManager();
+		$sm = $this->sc->createSchemaManager();
 		$this->validateSchema($this->getConfig('source'));
 
-		$tm = $this->tc->getSchemaManager();
+		$tm = $this->tc->createSchemaManager();
 		$this->validateSchema($this->getConfig('target'));
 
-		if (!$input->getOption('keep-constraints')) {
-			$this->dropConstraints($tm, $this->getConfig('tables'));
+		$tables = $this->getOptionalConfig('tables');
+
+		if (!$input->getOption('keep-constraints') && is_array($tables)) {
+			$this->dropConstraints($tm, $tables);
 		}
 
-		if (null == ($tables = $this->getOptionalConfig('tables'))) {
+		if (null == $tables) {
 			echo "tables not configured - discovering from source schema\n";
 			$tables = [];
 
@@ -202,12 +208,18 @@ class CopyCommand extends AbstractCommand
 			}
 		}
 
-		foreach ($tables as $name => $mode) {
-			$mode = strtolower($mode);
+		foreach ($tables as $key => $tableConfig) {
+			if (is_array($tableConfig)) {
+				$name = $tableConfig['name'];
+				$mode = strtolower($tableConfig['mode'] ?? self::MODE_COPY);
+			} else {
+				$name = $key;
+				$mode = strtolower((string) $tableConfig);
+			}
 
 			// only selected tables?
 			if ($selectedTables = $input->getArgument('tables')) {
-				if (!in_array($name, array_keys($selectedTables))) {
+				if (!in_array($name, $selectedTables, true)) {
 					continue;
 				}
 			}

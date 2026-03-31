@@ -69,7 +69,7 @@ Options:
  --help (-h) Display this help message.
 
 Available commands:
- backup   Run backup
+ copy     Run copy
  clear    Clear target tables
  create   Create target schema
  drop     Drop target schema
@@ -111,3 +111,16 @@ Limitations
 
 `dbcopy` does not support triggers and stored procedures. No support is planned.
 
+
+
+Compatibility with current environments
+---------------------------------------
+
+If `dbcopy` fails on newer PHP / dependency stacks, these are the main fixes:
+
+- use PHP `>=8.1`
+- use Doctrine DBAL `^3.6` and Symfony Console/Yaml `^5.4|^6.4|^7.0`
+- replace deprecated DBAL APIs in commands (`getSchemaManager()` -> `createSchemaManager()`, `fetchColumn()` -> `fetchOne()`, `fetchAll()` -> `fetchAllAssociative()`, `executeQuery()` for writes -> `executeStatement()`)
+- keep the config path explicit via `--config` (or place `config.yaml` in current working directory)
+
+These changes are included in this branch.

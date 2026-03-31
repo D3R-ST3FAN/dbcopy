@@ -104,7 +104,7 @@ class CreateCommand extends AbstractCommand {
 		parent::execute($input, $output);
 
 		// make sure schemas exists
-		$sm = $this->sc->getSchemaManager();
+		$sm = $this->sc->createSchemaManager();
 		$this->validateSchema($this->getConfig('source'));
 
 		echo("Creating target schema\n");
@@ -118,7 +118,7 @@ class CreateCommand extends AbstractCommand {
 			unset($_config['dbname']);
 
 			$conn = \Doctrine\DBAL\DriverManager::getConnection($_config);
-			$tm = $conn->getSchemaManager();
+			$tm = $conn->createSchemaManager();
 
 			echo("Creating database\n");
 			$tm->createDatabase($db);
