@@ -93,7 +93,7 @@ WHERE
     AND d.timestamp >= ?
 EOD;
 
-		$res = $this->sc->executeQuery($countSql, [$entity['id'], $timestamp])->fetchAll();
+		$res = $this->sc->executeQuery($countSql, [$entity['id'], $timestamp])->fetchAllAssociative();
         return $res[0]['count'];
 	}
 
@@ -117,7 +117,7 @@ EOD;
 			$entitiesSql .= sprintf(' AND (%s)', join(' OR ', $names));
 		}
 
-		return $this->sc->executeQuery($entitiesSql)->fetchAll();
+		return $this->sc->executeQuery($entitiesSql)->fetchAllAssociative();
 	}
 
 	protected function influxLastTimestamp(array $entity): float {
@@ -150,7 +150,7 @@ EOD;
 
 		do {
 			$stmt = $this->sc->executeQuery($dataSql, [$entity['id'], $timestamp]);
-			$res = $stmt->fetchAll();
+			$res = $stmt->fetchAllAssociative();
 
 			$points = [];
 			foreach ($res as $row) {
@@ -180,7 +180,7 @@ EOD;
         $this->sc = DoctrineDriverManager::getConnection($this->getConfig('source'));
 		// make sure all connections are UTF8
         if ($this->sc->getDatabasePlatform()->getName() == 'mysql') {
-            $this->sc->executeQuery("SET NAMES utf8");
+            $this->sc->executeStatement("SET NAMES utf8");
         }
 
 		// Influx

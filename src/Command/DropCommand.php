@@ -21,7 +21,7 @@ class DropCommand extends AbstractCommand {
 		parent::execute($input, $output);
 
 		// make sure schemas exists
-		$tm = $this->tc->getSchemaManager();
+		$tm = $this->tc->createSchemaManager();
 		$this->validateSchema($this->getConfig('target'));
 
 		if (($db = $this->getOptionalConfig('target.dbname')) !== null) {

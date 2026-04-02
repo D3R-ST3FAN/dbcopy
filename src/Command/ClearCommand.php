@@ -21,12 +21,12 @@ class ClearCommand extends AbstractCommand {
 	protected function dropTable($conn, $table) {
 		// 'DROP TABLE ' . $conn->quoteIdentifier($table->getName())
 		$sql = $conn->getDatabasePlatform()->getDropTableSQL($table->getName());
-		$conn->executeQuery($sql);
+		$conn->executeStatement($sql);
 	}
 
 	protected function tableExists($sm, $tableName) {
 		$tables = array_map(function($table) {
-			return $table->getname();
+			return $table->getName();
 		}, $sm->listTables());
 
 		return in_array($tableName, $tables);
@@ -36,7 +36,7 @@ class ClearCommand extends AbstractCommand {
 		parent::execute($input, $output);
 
 		// make sure schemas exists
-		$tm = $this->tc->getSchemaManager();
+		$tm = $this->tc->createSchemaManager();
 		$this->validateSchema($this->getConfig('target'));
 		// $this->dropConstraints($tm, $this->getConfig('tables'));
 		$this->tc->beginTransaction();

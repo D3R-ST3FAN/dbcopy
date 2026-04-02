@@ -28,7 +28,7 @@ trait ConfigTrait
 		}
 
 		if ($required && $config == null)
-			throw new \Exception('Configuration error: ' . $keys . ' is undefined at level ' . $key);
+			throw new \Exception('Configuration error: ' . $keys . ' is undefined.');
 
 		return $config;
 	}
@@ -45,12 +45,14 @@ trait ConfigTrait
             $file = getcwd() . DIRECTORY_SEPARATOR . $CONFIG_FILE;
 
 			if (!file_exists($file)) {
-                // program folder
-                if (file_exists($alt = realpath(__DIR__) . DIRECTORY_SEPARATOR . $CONFIG_FILE)) {
-					$file = $alt;
-				}
+                // project root folder
+                $file = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . $CONFIG_FILE;
             }
         }
+
+		if (!file_exists($file)) {
+			throw new \Exception('Config file not found: ' . $file);
+		}
 
 		$this->config = Yaml::parseFile($file);
 	}

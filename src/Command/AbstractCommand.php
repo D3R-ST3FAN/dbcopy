@@ -2,82 +2,78 @@
 
 namespace DatabaseCopy\Command;
 
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Exception;
+use Doctrine\DBAL\Schema\AbstractSchemaManager;
 use Symfony\Component\Console\Command\Command;
-use Symfony\Component\Console\Input\InputDefinition;
-use Symfony\Component\Console\Input\InputArgument;
-use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
  * AbstractCommand
  */
-abstract class AbstractCommand extends Command {
-
+abstract class AbstractCommand extends Command
+{
     use ConfigTrait;
 
-	protected function validateSchema($config, $required = true) {
-		$result = null;
+    protected function validateSchema(array $config, bool $required = true): ?bool
+    {
+        $result = null;
 
-		// is a schema name specified?
-		if (($db = $this->getOptionalConfig('dbname', $config)) !== null) {
-			// create schema-less config variante - otherwise any SQL statement will fail if schema doesn't exist
-			$_config = $config;
-			unset($_config['dbname']);
+        if (($db = $this->getOptionalConfig('dbname', $config)) !== null) {
+            $_config = $config;
+            unset($_config['dbname']);
 
-			$conn = \Doctrine\DBAL\DriverManager::getConnection($_config);
-			$sm = $conn->getSchemaManager();
+            $conn = DriverManager::getConnection($_config);
+            $sm = $conn->createSchemaManager();
 
-			try {
-				$schemas = $sm->listDatabases();
+            try {
+                $schemas = $sm->listDatabases();
+                $result = in_array($db, $schemas, true);
 
-				$result = in_array($db, $schemas);
+                if ($required && !$result) {
+                    throw new \Exception('Database schema ' . $db . " doesn't exist.");
+                }
+            } catch (Exception $e) {
+                $result = true;
+            }
+        }
 
-				if ($required &! $result)
-					throw new \Exception('Database schema ' . $db . ' doesn\'t exist.');
-			}
-			catch (\Doctrine\DBAL\DBALException $e) {
-				// platform->getListDatabasesSQL() may not exist on all platforms
-				$result = true;
-			}
-		}
+        return $result;
+    }
 
-		return $result;
-	}
+    protected function truncateTable(Connection $conn, $table): void
+    {
+        $sql = $conn->getDatabasePlatform()->getTruncateTableSQL($table->getName());
+        $conn->executeStatement($sql);
+    }
 
-	protected function truncateTable($conn, $table) {
-		// 'TRUNCATE TABLE ' . $conn->quoteIdentifier($table->getName())
-		$sql = $conn->getDatabasePlatform()->getTruncateTableSQL($table->getName());
-		$conn->executeQuery($sql);
-	}
+    /**
+     * Get existing tables by name
+     */
+    protected function getTables(AbstractSchemaManager $sm): array
+    {
+        return array_map(static function ($table) {
+            return $table->getName();
+        }, $sm->listTables());
+    }
 
-	/**
-	 * Get existing tables by name
-	 */
-	protected function getTables($sm) {
-		$tables = array_map(function($table) {
-			return $table->getname();
-		}, $sm->listTables());
+    protected function execute(InputInterface $input, OutputInterface $output): int
+    {
+        $this->output = $output;
+        $this->loadConfig($input);
 
-		return $tables;
-	}
+        $this->sc = DriverManager::getConnection($this->getConfig('source'));
+        $this->tc = DriverManager::getConnection($this->getConfig('target'));
 
-	protected function execute(InputInterface $input, OutputInterface $output) {
-		$this->output = $output;
-		$this->loadConfig($input);
+        if ($this->sc->getDatabasePlatform()->getName() === 'mysql') {
+            $this->sc->executeStatement('SET NAMES utf8');
+        }
+        if ($this->tc->getDatabasePlatform()->getName() === 'mysql') {
+            $this->tc->executeStatement('SET NAMES utf8');
+        }
 
-		$this->sc = \Doctrine\DBAL\DriverManager::getConnection($this->getConfig('source'));
-		$this->tc = \Doctrine\DBAL\DriverManager::getConnection($this->getConfig('target'));
-
-		// make sure all connections are UTF8
-		if ($this->sc->getDatabasePlatform()->getName() == 'mysql') {
-			$this->sc->executeQuery("SET NAMES utf8");
-		}
-		if ($this->tc->getDatabasePlatform()->getName() == 'mysql') {
-			$this->tc->executeQuery("SET NAMES utf8");
-		}
-		return 0;
-	}
+        return 0;
+    }
 }
-
-?>
